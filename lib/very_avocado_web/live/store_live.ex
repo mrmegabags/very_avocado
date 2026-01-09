@@ -3,11 +3,36 @@ defmodule VeryAvocadoWeb.StoreLive do
 
   alias VeryAvocado.{Catalog, Pricing, Orders}
   import VeryAvocadoWeb.FormatHelpers
+  import VeryAvocadoWeb.StorefrontComponents
+
+  @checkout_defaults %{
+    full_name: "",
+    phone: "",
+    email: "",
+    county: "Nairobi",
+    area: "",
+    address: "",
+    instructions: "",
+    order_type: "one_time",    # one_time | recurring
+    frequency: "monthly",      # weekly | biweekly | monthly
+    payment_method: "mpesa"    # mpesa | card
+  }
+
+  @checkout_keys Map.keys(@checkout_defaults)
+
+  # ---------------------------
+  # Mount / Render
+  # ---------------------------
 
   @impl true
   def mount(_params, _session, socket) do
     products = Catalog.list_products()
-    products_by_id = Map.new(products, fn p -> {p.id, p} end)
+
+    # Make sure keys match incoming params (which are always strings)
+    products_by_id =
+      Map.new(products, fn p ->
+        {normalize_id(p.id), p}
+      end)
 
     socket =
       socket
@@ -15,30 +40,47 @@ defmodule VeryAvocadoWeb.StoreLive do
         products: products,
         products_by_id: products_by_id,
         filter: "all",
-        product_qty: %{},        # per-product selector qty (defaults to 1)
-        cart: %{},               # %{product_id => qty}
+        filtered_products: [],     # derived
+        product_qty: %{},          # %{product_id => qty} defaults to 1
+        cart: %{},                 # %{product_id => qty}
+        cart_count: 0,             # derived
         cart_open: false,
         checkout_open: false,
         checkout_step: 1,
         checkout_msg: nil,
         tracked_order: nil,
         track_order_id: "",
-        checkout: %{
-          full_name: "",
-          phone: "",
-          email: "",
-          county: "Nairobi",
-          area: "",
-          address: "",
-          instructions: "",
-          order_type: "one_time",  # one_time | recurring
-          frequency: "monthly",    # weekly | biweekly | monthly
-          payment_method: "mpesa"  # mpesa | card
-        }
+        min_order_kes: Pricing.min_order_kes(),
+        checkout: @checkout_defaults
       )
-      |> assign_totals()
+      |> recompute()
 
     {:ok, socket}
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <.storefront_page
+      products={@products}
+      filtered_products={@filtered_products}
+      products_by_id={@products_by_id}
+      filter={@filter}
+      product_qty={@product_qty}
+      cart={@cart}
+      cart_count={@cart_count}
+      cart_open={@cart_open}
+      totals={@totals}
+      checkout_open={@checkout_open}
+      checkout_step={@checkout_step}
+      checkout={@checkout}
+      checkout_msg={@checkout_msg}
+      track_order_id={@track_order_id}
+      tracked_order={@tracked_order}
+      format_kes={&format_kes/1}
+      min_order_kes={@min_order_kes}
+    />
+    """
   end
 
   @impl true
@@ -51,126 +93,171 @@ defmodule VeryAvocadoWeb.StoreLive do
     {:noreply, socket}
   end
 
+  @impl true
   def handle_params(_params, _uri, socket), do: {:noreply, socket}
 
-  ## Filters
+  # ---------------------------
+  # Filters
+  # ---------------------------
 
   @impl true
   def handle_event("set_filter", %{"filter" => f}, socket) do
-    {:noreply, assign(socket, filter: f)}
+    {:noreply, socket |> assign(filter: f) |> assign_filtered_products()}
   end
 
-  ## Product qty selector (on product card)
+  # ---------------------------
+  # Product qty selector
+  # ---------------------------
 
+  @impl true
   def handle_event("pqty_inc", %{"id" => id}, socket) do
     {:noreply, update_product_qty(socket, id, +1)}
   end
 
+  @impl true
   def handle_event("pqty_dec", %{"id" => id}, socket) do
     {:noreply, update_product_qty(socket, id, -1)}
   end
 
-  ## Cart actions
+  # ---------------------------
+  # Cart actions
+  # ---------------------------
 
+  @impl true
   def handle_event("add_to_cart", %{"id" => id}, socket) do
-    p = socket.assigns.products_by_id[id]
-    if p.coming_soon do
-      {:noreply, socket}
-    else
-      qty = Map.get(socket.assigns.product_qty, id, 1)
-      cart = Map.update(socket.assigns.cart, id, qty, &(&1 + qty))
+    id = normalize_id(id)
 
-      socket =
-        socket
-        |> assign(cart: cart, cart_open: true)
-        |> assign_totals()
+    case Map.get(socket.assigns.products_by_id, id) do
+      nil ->
+        {:noreply, socket}
 
-      {:noreply, socket}
+      p ->
+        if p.coming_soon do
+          {:noreply, socket}
+        else
+          qty = Map.get(socket.assigns.product_qty, id, 1)
+          cart = Map.update(socket.assigns.cart, id, qty, &(&1 + qty))
+
+          socket =
+            socket
+            |> assign(cart: cart, cart_open: true)
+            |> recompute()
+
+          {:noreply, socket}
+        end
     end
   end
 
+  @impl true
   def handle_event("cart_inc", %{"id" => id}, socket) do
+    id = normalize_id(id)
     cart = Map.update(socket.assigns.cart, id, 1, &(&1 + 1))
-    {:noreply, socket |> assign(cart: cart) |> assign_totals()}
+    {:noreply, socket |> assign(cart: cart) |> recompute()}
   end
 
+  @impl true
   def handle_event("cart_dec", %{"id" => id}, socket) do
+    id = normalize_id(id)
+
     cart =
       socket.assigns.cart
       |> Map.update(id, 0, &max(0, &1 - 1))
       |> Enum.reject(fn {_k, v} -> v <= 0 end)
       |> Map.new()
 
-    {:noreply, socket |> assign(cart: cart) |> assign_totals()}
+    {:noreply, socket |> assign(cart: cart) |> recompute()}
   end
 
+  @impl true
   def handle_event("cart_rm", %{"id" => id}, socket) do
+    id = normalize_id(id)
     cart = Map.delete(socket.assigns.cart, id)
-    {:noreply, socket |> assign(cart: cart) |> assign_totals()}
+    {:noreply, socket |> assign(cart: cart) |> recompute()}
   end
 
+  @impl true
   def handle_event("clear_cart", _params, socket) do
-    {:noreply, socket |> assign(cart: %{}) |> assign_totals()}
+    {:noreply, socket |> assign(cart: %{}) |> recompute()}
   end
 
-  ## Drawer + Modal open/close
+  # ---------------------------
+  # Drawer + Modal open/close
+  # ---------------------------
 
+  @impl true
   def handle_event("open_cart", _params, socket), do: {:noreply, assign(socket, cart_open: true)}
+
+  @impl true
   def handle_event("close_cart", _params, socket), do: {:noreply, assign(socket, cart_open: false)}
 
+  @impl true
   def handle_event("open_checkout", _params, socket) do
     totals = socket.assigns.totals
+    min_order_kes = socket.assigns.min_order_kes
 
     cond do
       map_size(socket.assigns.cart) == 0 ->
         {:noreply, assign(socket, checkout_msg: {:error, "Your cart is empty."})}
 
-      totals.discounted_subtotal < Pricing.min_order_kes() ->
-        {:noreply, assign(socket, checkout_msg: {:error, "Minimum order is #{format_kes(Pricing.min_order_kes())}. Please add more items."})}
+      totals.discounted_subtotal < min_order_kes ->
+        {:noreply,
+         assign(socket, checkout_msg: {:error, "Minimum order is #{format_kes(min_order_kes)}. Please add more items."})}
 
       true ->
         {:noreply,
          socket
          |> assign(checkout_open: true, checkout_step: 1, checkout_msg: nil)
-         |> assign_totals()}
+         |> recompute()}
     end
   end
 
+  @impl true
   def handle_event("close_checkout", _params, socket) do
     {:noreply, assign(socket, checkout_open: false, checkout_msg: nil)}
   end
 
+  @impl true
   def handle_event("checkout_back", _params, socket) do
     step = max(1, socket.assigns.checkout_step - 1)
-    {:noreply, assign(socket, checkout_step: step, checkout_msg: nil) |> assign_totals()}
+    {:noreply, socket |> assign(checkout_step: step, checkout_msg: nil) |> recompute()}
   end
 
-  ## Checkout change
+  # ---------------------------
+  # Checkout change
+  # ---------------------------
 
+  @impl true
   def handle_event("checkout_change", %{"checkout" => params}, socket) do
+    updates = checkout_params_to_atoms(params)
+
     checkout =
       socket.assigns.checkout
-      |> Map.merge(string_map_to_atom_keys(params), fn _k, _old, new -> new end)
+      |> Map.merge(updates)
 
-    {:noreply, socket |> assign(checkout: checkout, checkout_msg: nil) |> assign_totals()}
+    {:noreply, socket |> assign(checkout: checkout, checkout_msg: nil) |> recompute()}
   end
 
-  ## Checkout step forward
+  # ---------------------------
+  # Checkout step forward
+  # ---------------------------
 
+  @impl true
   def handle_event("checkout_next", _params, socket) do
     step = socket.assigns.checkout_step
 
     case step do
       1 ->
         case validate_step1(socket.assigns.checkout) do
-          :ok -> {:noreply, assign(socket, checkout_step: 2, checkout_msg: nil) |> assign_totals()}
-          {:error, msg} -> {:noreply, assign(socket, checkout_msg: {:error, msg})}
+          :ok ->
+            {:noreply, socket |> assign(checkout_step: 2, checkout_msg: nil) |> recompute()}
+
+          {:error, msg} ->
+            {:noreply, assign(socket, checkout_msg: {:error, msg})}
         end
 
       2 ->
         case validate_step2(socket.assigns.checkout) do
           :ok ->
-            # Demo “payment”: confirm immediately and create order
             {:noreply, place_demo_order(socket)}
 
           {:error, msg} ->
@@ -178,29 +265,64 @@ defmodule VeryAvocadoWeb.StoreLive do
         end
 
       3 ->
-        # Close and jump user to tracking section
         {:noreply, socket |> assign(checkout_open: false, cart_open: false)}
     end
   end
 
-  ## Tracking
+  # ---------------------------
+  # Tracking
+  # ---------------------------
 
+  @impl true
   def handle_event("track", %{"order_id" => order_id}, socket) do
+    order_id = String.trim(order_id || "")
     {:noreply, socket |> assign(track_order_id: order_id) |> load_tracking(order_id)}
   end
 
+  @impl true
   def handle_event("track_latest", _params, socket) do
     case Orders.latest_order_id() do
-      nil -> {:noreply, assign(socket, tracked_order: nil, checkout_msg: {:error, "No demo orders yet. Place an order first."})}
-      order_id -> {:noreply, socket |> assign(track_order_id: order_id) |> load_tracking(order_id)}
+      nil ->
+        {:noreply,
+         assign(socket, tracked_order: nil, checkout_msg: {:error, "No demo orders yet. Place an order first."})}
+
+      order_id ->
+        {:noreply, socket |> assign(track_order_id: order_id) |> load_tracking(order_id)}
     end
   end
 
-  ## Internals
+  # ---------------------------
+  # Derived assigns / Internals
+  # ---------------------------
+
+  defp recompute(socket) do
+    socket
+    |> assign_filtered_products()
+    |> assign_cart_count()
+    |> assign_totals()
+  end
+
+  defp assign_filtered_products(socket) do
+    f = socket.assigns.filter
+    products = socket.assigns.products
+
+    filtered =
+      Enum.filter(products, fn p ->
+        f == "all" or Enum.member?(p.category, f)
+      end)
+
+    assign(socket, filtered_products: filtered)
+  end
+
+  defp assign_cart_count(socket) do
+    count = Enum.reduce(socket.assigns.cart, 0, fn {_id, q}, acc -> acc + q end)
+    assign(socket, cart_count: count)
+  end
 
   defp update_product_qty(socket, id, delta) do
+    id = normalize_id(id)
     q = Map.get(socket.assigns.product_qty, id, 1)
-    q2 = q + delta |> clamp(1, 999)
+    q2 = clamp(q + delta, 1, 999)
     assign(socket, product_qty: Map.put(socket.assigns.product_qty, id, q2))
   end
 
@@ -224,11 +346,20 @@ defmodule VeryAvocadoWeb.StoreLive do
 
   defp validate_step1(c) do
     cond do
-      String.length(String.trim(c.full_name)) < 2 -> {:error, "Please enter your full name."}
-      String.length(String.trim(c.phone)) < 10 -> {:error, "Please enter a valid phone number for payment and delivery."}
-      String.length(String.trim(c.county)) < 2 -> {:error, "Please enter your county/city."}
-      String.length(String.trim(c.address)) < 6 -> {:error, "Please enter a delivery address with a landmark or building name."}
-      true -> :ok
+      String.length(String.trim(c.full_name)) < 2 ->
+        {:error, "Please enter your full name."}
+
+      String.length(String.trim(c.phone)) < 10 ->
+        {:error, "Please enter a valid phone number for payment and delivery."}
+
+      String.length(String.trim(c.county)) < 2 ->
+        {:error, "Please enter your county/city."}
+
+      String.length(String.trim(c.address)) < 6 ->
+        {:error, "Please enter a delivery address with a landmark or building name."}
+
+      true ->
+        :ok
     end
   end
 
@@ -256,7 +387,7 @@ defmodule VeryAvocadoWeb.StoreLive do
       totals.lines
       |> Enum.map(fn l ->
         %{
-          product_id: l.product.id,
+          product_id: normalize_id(l.product.id),
           name: l.product.name,
           variant: l.product.variant,
           sku: l.product.sku,
@@ -302,9 +433,10 @@ defmodule VeryAvocadoWeb.StoreLive do
       cart: %{},
       checkout_step: 3,
       checkout_msg: {:success, "Payment confirmed. Your order is queued for fulfillment."},
-      track_order_id: order_id
+      track_order_id: order_id,
+      cart_open: false
     )
-    |> assign_totals()
+    |> recompute()
     |> load_tracking(order_id)
   end
 
@@ -327,10 +459,9 @@ defmodule VeryAvocadoWeb.StoreLive do
     else
       case Orders.get_order(order_id) do
         {:ok, order} ->
-          # Demo progression based on time since payment confirmation
           updated = simulate_progress(order)
-          Orders.put_order(order_id, updated)
-          assign(socket, tracked_order: updated)
+          _ = Orders.put_order(order_id, updated)
+          assign(socket, tracked_order: updated, checkout_msg: nil)
 
         {:error, _} ->
           assign(socket, tracked_order: nil, checkout_msg: {:error, "Order not found in demo storage."})
@@ -384,26 +515,18 @@ defmodule VeryAvocadoWeb.StoreLive do
     "VA-#{y}-#{rand}"
   end
 
-  defp string_map_to_atom_keys(map) do
-    map
-    |> Enum.map(fn {k, v} ->
-      key =
-        case k do
-          "full_name" -> :full_name
-          "phone" -> :phone
-          "email" -> :email
-          "county" -> :county
-          "area" -> :area
-          "address" -> :address
-          "instructions" -> :instructions
-          "order_type" -> :order_type
-          "frequency" -> :frequency
-          "payment_method" -> :payment_method
-          _ -> String.to_atom(k)
-        end
+  # ---- Safer param handling: no String.to_atom/1 ----
 
-      {key, v}
+  defp checkout_params_to_atoms(params) when is_map(params) do
+    Enum.reduce(@checkout_keys, %{}, fn key, acc ->
+      skey = Atom.to_string(key)
+
+      case Map.fetch(params, skey) do
+        {:ok, v} -> Map.put(acc, key, v)
+        :error -> acc
+      end
     end)
-    |> Map.new()
   end
+
+  defp normalize_id(id), do: id |> to_string() |> String.trim()
 end

@@ -4,7 +4,7 @@ defmodule VeryAvocado.Catalog do
   @products [
     %{
       id: "zip_500",
-      name: "Large Zip Bag",
+      name: "Large Zipp Bag",
       variant: "500g",
       category: ["puree", "bulk"],
       sku: "VA-ZIP-500",

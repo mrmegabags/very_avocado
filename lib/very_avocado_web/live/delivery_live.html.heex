@@ -1,17 +1,15 @@
 <section class="delivery-shell active" aria-label="Delivery signature">
   <div class="container">
     <div class="delivery-note">
-      <div
-        class="no-print"
-        style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;"
-      >
+      <div class="delivery-note-top no-print">
         <div>
-          <h2 style="margin:0 0 6px 0; font-weight:950;">Delivery Note & Signature</h2>
-          <p class="muted" style="margin:0;">
+          <h2 class="delivery-h2">Delivery Note & Signature</h2>
+          <p class="muted delivery-subtitle">
             Use this page at delivery to capture proof of delivery.
           </p>
         </div>
-        <div style="display:flex; gap:10px; align-items:center;">
+
+        <div class="delivery-actions-row">
           <button
             class="btn btn-md btn-ghost"
             type="button"
@@ -19,6 +17,7 @@
           >
             Clear Signature
           </button>
+
           <button
             class="btn btn-md btn-primary"
             id="sigSaveBtn"
@@ -30,26 +29,27 @@
         </div>
       </div>
 
-      <hr style="border:0; border-top:1px solid rgba(232,220,192,.9); margin:16px 0;" />
+      <hr class="divider" />
 
       <%= if @order do %>
-        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <div class="delivery-note-summary">
           <div>
-            <div style="font-weight:950; font-size:1.1rem;">Very Avocado — Delivery Note</div>
+            <div class="delivery-note-title">Very Avocado — Delivery Note</div>
             <div class="hint">Order ID: <strong>{@order.order_id}</strong></div>
             <div class="hint">Created: <strong>{@order.created_at}</strong></div>
           </div>
-          <div style="text-align:right;">
+
+          <div class="delivery-meta-right">
             <div class="hint">Total: <strong>{format_kes(@order.totals.total)}</strong></div>
             <div class="hint">Payment: <strong>{@order.payment.status}</strong></div>
           </div>
         </div>
 
-        <hr style="border:0; border-top:1px solid rgba(232,220,192,.9); margin:14px 0;" />
+        <hr class="divider divider-tight" />
 
-        <div class="grid" style="grid-template-columns: 1fr; gap: 12px;">
+        <div class="delivery-content">
           <div>
-            <div style="font-weight:950; margin-bottom:6px;">Deliver to</div>
+            <div class="delivery-section-label">Deliver to</div>
             <div class="hint"><strong>{@order.customer.name}</strong></div>
             <div class="hint">{@order.customer.phone}</div>
             <div class="hint">
@@ -58,62 +58,53 @@
                 else: ""}
             </div>
             <div class="hint">{@order.customer.address}</div>
+
             <%= if @order.customer.instructions != "" do %>
               <div class="hint">Notes: {@order.customer.instructions}</div>
             <% end %>
           </div>
 
           <div>
-            <div style="font-weight:950; margin-bottom:6px;">Items</div>
-            <div style="overflow:auto;">
-              <table style="width:100%; border-collapse:collapse; font-weight:850;">
+            <div class="delivery-section-label">Items</div>
+
+            <div class="items-table-wrap">
+              <table class="items-table">
                 <thead>
                   <tr>
-                    <th style="text-align:left; padding:8px 6px; border-bottom:1px solid rgba(232,220,192,.9);">
-                      Product
-                    </th>
-                    <th style="text-align:center; padding:8px 6px; border-bottom:1px solid rgba(232,220,192,.9); width:80px;">
-                      Qty
-                    </th>
-                    <th style="text-align:right; padding:8px 6px; border-bottom:1px solid rgba(232,220,192,.9); width:140px;">
-                      Total
-                    </th>
+                    <th>Product</th>
+                    <th class="col-qty">Qty</th>
+                    <th class="col-total">Total</th>
                   </tr>
                 </thead>
+
                 <tbody>
                   <%= for it <- @order.items do %>
                     <tr>
-                      <td style="padding:8px 6px; border-bottom:1px solid rgba(232,220,192,.9);">
-                        {it.name} ({it.variant})
-                      </td>
-                      <td style="padding:8px 6px; border-bottom:1px solid rgba(232,220,192,.9); text-align:center;">
-                        {it.qty}
-                      </td>
-                      <td style="padding:8px 6px; border-bottom:1px solid rgba(232,220,192,.9); text-align:right;">
-                        {format_kes(it.line_total)}
-                      </td>
+                      <td>{it.name} ({it.variant})</td>
+                      <td class="col-qty">{it.qty}</td>
+                      <td class="col-total">{format_kes(it.line_total)}</td>
                     </tr>
                   <% end %>
                 </tbody>
               </table>
             </div>
 
-            <div style="margin-top:10px; display:grid; gap:6px;">
+            <div class="totals-block">
               <div class="row">
                 <span>Subtotal</span><strong><%= format_kes(@order.totals.discounted_subtotal) %></strong>
               </div>
               <div class="row">
                 <span>Delivery</span><strong><%= format_kes(@order.totals.delivery_fee) %></strong>
               </div>
-              <div class="row" style="font-size:1.05rem;">
+              <div class="row row-emphasis">
                 <span>Total</span><strong><%= format_kes(@order.totals.total) %></strong>
               </div>
             </div>
           </div>
         </div>
 
-        <div style="margin-top:14px;">
-          <h4 style="margin:0 0 10px 0; font-weight:950;">Receiver Signature</h4>
+        <div class="sig-section">
+          <h4 class="sig-title">Receiver Signature</h4>
 
           <div
             id="sigPad"
@@ -128,26 +119,23 @@
             </div>
           </div>
 
-          <div class="hint" style="margin-top:8px;">
+          <div class="hint sig-hint">
             Receiver signs above. Capture name and phone below.
           </div>
 
-          <div class="form" style="margin-top:12px;">
-            <div class="grid" style="grid-template-columns:1fr; gap:10px;">
+          <div class="form sig-form">
+            <div class="sig-form-grid">
               <div class="field">
                 <label for="recvName">Receiver name</label>
                 <input id="recvName" type="text" autocomplete="name" placeholder="Full name" />
               </div>
+
               <div class="field">
                 <label for="recvPhone">Receiver phone</label>
-                <input
-                  id="recvPhone"
-                  type="tel"
-                  autocomplete="tel"
-                  placeholder="e.g., 07xx xxx xxx"
-                />
+                <input id="recvPhone" type="tel" autocomplete="tel" placeholder="e.g., 07xx xxx xxx" />
               </div>
             </div>
+
             <div class="field">
               <label for="recvNotes">Delivery notes</label>
               <textarea
@@ -158,7 +146,7 @@
           </div>
 
           <%= if @msg do %>
-            <div style="margin-top:12px;">
+            <div class="status-wrap">
               <%= case @msg do %>
                 <% {:error, m} -> %>
                   <div class="error">{m}</div>
@@ -168,7 +156,7 @@
             </div>
           <% end %>
 
-          <div class="print-only" style="margin-top:16px;">
+          <div class="print-only print-note">
             <p>
               <strong>Signature captured.</strong> Printed copy retained by customer/recipient.
             </p>

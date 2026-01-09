@@ -1,0 +1,160 @@
+/* --------------------------------
+   Delivery note helpers
+   (replaces inline styles in .html.heex)
+----------------------------------- */
+
+.delivery-note-top{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
+
+.delivery-actions-row{
+  display:flex;
+  gap:10px;
+  align-items:center;
+}
+
+.delivery-h2{
+  margin:0 0 6px 0;
+  font-weight:950;
+}
+
+.delivery-subtitle{
+  margin:0;
+}
+
+.divider{
+  border:0;
+  border-top:1px solid rgba(232,220,192,.9);
+  margin:16px 0;
+}
+
+.divider-tight{
+  margin:14px 0;
+}
+
+.delivery-note-summary{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
+
+.delivery-note-title{
+  font-weight:950;
+  font-size:1.1rem;
+}
+
+.delivery-meta-right{
+  text-align:right;
+}
+
+.delivery-content{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:12px;
+}
+
+@media (min-width: 900px){
+  .delivery-content{
+    grid-template-columns: 0.95fr 1.05fr;
+    gap:16px;
+  }
+}
+
+.delivery-section-label{
+  font-weight:950;
+  margin-bottom:6px;
+}
+
+/* Items table */
+.items-table-wrap{
+  overflow:auto;
+}
+
+.items-table{
+  width:100%;
+  border-collapse:collapse;
+  font-weight:850;
+}
+
+.items-table th,
+.items-table td{
+  padding:8px 6px;
+  border-bottom:1px solid rgba(232,220,192,.9);
+}
+
+.items-table th{
+  text-align:left;
+}
+
+.items-table .col-qty{
+  width:80px;
+  text-align:center;
+}
+
+.items-table .col-total{
+  width:140px;
+  text-align:right;
+}
+
+.items-table td.col-qty{
+  text-align:center;
+}
+
+.items-table td.col-total{
+  text-align:right;
+}
+
+/* Totals block */
+.totals-block{
+  margin-top:10px;
+  display:grid;
+  gap:6px;
+}
+
+.row-emphasis{
+  font-size:1.05rem;
+}
+
+/* Signature section spacing */
+.sig-section{
+  margin-top:14px;
+}
+
+.sig-title{
+  margin:0 0 10px 0;
+  font-weight:950;
+}
+
+.sig-hint{
+  margin-top:8px;
+}
+
+.sig-form{
+  margin-top:12px;
+}
+
+.sig-form-grid{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:10px;
+}
+
+@media (min-width: 640px){
+  .sig-form-grid{
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.status-wrap{
+  margin-top:12px;
+}
+
+.print-note{
+  margin-top:16px;
+}

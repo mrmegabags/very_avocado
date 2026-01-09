@@ -3,6 +3,7 @@ defmodule VeryAvocadoWeb.DeliveryLive do
 
   alias VeryAvocado.Orders
   import VeryAvocadoWeb.FormatHelpers
+  import VeryAvocadoWeb.DeliveryComponents
 
   @impl true
   def mount(%{"order_id" => order_id}, _session, socket) do
